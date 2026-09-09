@@ -38,12 +38,12 @@ where
 {
     async fn send_message(&self, message: Message) -> Result<usize, BatchSendError> {
         // get connection storage from session
-        let Some(connection_storage) = SessionState::get_from_ctx(self)
-            .get::<ConnectionStorage>()
+        if !SessionState::get_from_ctx(self)
+            .exists::<ConnectionStorage>()
             .await
-        else {
+        {
             return Ok(0); // no connections, nothing to send
-        };
+        }
 
         let mut failures = Vec::new();
 
@@ -52,21 +52,30 @@ where
 
         let message_arc = Arc::new(message);
 
-        for (&connection_id, connection_state) in connection_storage.get() {
-            let cloned_message = message_arc.clone();
-            let cloned_connection_state = connection_state.clone();
-            futures.push(async move {
-                let _permit = GLOBAL_SEND_SEMAPHORE
-                    .acquire()
-                    .await
-                    .expect("global send semaphore poisoned");
-                (
-                    connection_id,
-                    cloned_connection_state
-                        .send_message((*cloned_message).clone())
-                        .await,
-                )
-            });
+        {
+            let Some(connection_storage) = SessionState::get_from_ctx(self)
+                .get::<ConnectionStorage>()
+                .await
+            else {
+                return Ok(0); // no connections, nothing to send (might have changed since above because of await)
+            };
+
+            for (&connection_id, connection_state) in connection_storage.get() {
+                let cloned_message = message_arc.clone();
+                let cloned_connection_state = connection_state.clone();
+                futures.push(async move {
+                    let _permit = GLOBAL_SEND_SEMAPHORE
+                        .acquire()
+                        .await
+                        .expect("global send semaphore poisoned");
+                    (
+                        connection_id,
+                        cloned_connection_state
+                            .send_message((*cloned_message).clone())
+                            .await,
+                    )
+                });
+            }
         }
 
         // collect send results
