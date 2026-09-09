@@ -21,131 +21,83 @@ fn context_with_path(path: &str) -> HttpRequestContext {
 #[test]
 #[allow(clippy::too_many_lines)]
 fn test() {
-    // forward
-    {
-        let mut ctx = context_with_path("");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some(""), remaining_path.peek());
-        assert_eq!(Some(""), remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-    }
+    let cases: &[(&str, &[&str])] = &[
+        ("", &[]),
+        ("/", &[]),
+        ("//////", &[]),
+        ("/test", &["test"]),
+        ("test/bla", &["test", "bla"]),
+        ("/test/bla", &["test", "bla"]),
+        (
+            "/test/first/second/last",
+            &["test", "first", "second", "last"],
+        ),
+        (
+            "/test/first//second////last",
+            &["test", "first", "second", "last"],
+        ),
+        (
+            "/test/first//second////last//////",
+            &["test", "first", "second", "last"],
+        ),
+        (
+            "//////test/first//second////last//////",
+            &["test", "first", "second", "last"],
+        ),
+    ];
 
-    {
-        let mut ctx = context_with_path("/");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some(""), remaining_path.peek());
-        assert_eq!(Some(""), remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-    }
+    for (input, expected) in cases {
+        // forward
+        let mut ctx = context_with_path(input);
+        let path = ctx.remaining_path_mut();
+        for element in *expected {
+            assert_eq!(Some(*element), path.peek(), "forward peek: {input}");
+            assert_eq!(Some(*element), path.next().as_deref(), "forward: {input}");
+        }
+        assert_eq!(None, path.peek(), "forward exhausted: {input}");
+        assert_eq!(None, path.next().as_deref(), "forward exhausted: {input}");
+        assert_eq!(None, path.next().as_deref(), "forward fused: {input}");
 
-    {
-        let mut ctx = context_with_path("/test");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some("test"), remaining_path.peek());
-        assert_eq!(Some("test"), remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-    }
+        // backwards
+        let mut ctx = context_with_path(input);
+        let path = ctx.remaining_path_mut();
+        for element in expected.iter().rev() {
+            assert_eq!(Some(*element), path.peek_back(), "back peek: {input}");
+            assert_eq!(Some(*element), path.next_back().as_deref(), "back: {input}");
+        }
+        assert_eq!(None, path.peek_back(), "back exhausted: {input}");
+        assert_eq!(None, path.next_back().as_deref(), "back exhausted: {input}");
+        assert_eq!(None, path.next_back().as_deref(), "back fused: {input}");
 
-    {
-        let mut ctx = context_with_path("/test/bla");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some("test"), remaining_path.peek());
-        assert_eq!(Some("test"), remaining_path.next().as_deref());
-        assert_eq!(Some("bla"), remaining_path.peek());
-        assert_eq!(Some("bla"), remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-    }
+        // alternating
+        let mut ctx = context_with_path(input);
+        let path = ctx.remaining_path_mut();
+        let mut front = 0;
+        let mut back = expected.len();
 
-    {
-        let mut ctx = context_with_path("/test/first/second/last");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some("test"), remaining_path.peek());
-        assert_eq!(Some("test"), remaining_path.next().as_deref());
-        assert_eq!(Some("first"), remaining_path.peek());
-        assert_eq!(Some("first"), remaining_path.next().as_deref());
-        assert_eq!(Some("second"), remaining_path.peek());
-        assert_eq!(Some("second"), remaining_path.next().as_deref());
-        assert_eq!(Some("last"), remaining_path.peek());
-        assert_eq!(Some("last"), remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-        assert_eq!(None, remaining_path.peek());
-        assert_eq!(None, remaining_path.next().as_deref());
-    }
+        while front < back {
+            assert_eq!(
+                Some(expected[front]),
+                path.next().as_deref(),
+                "{input} alternating"
+            );
+            front += 1;
 
-    // backwards
-    {
-        let mut ctx = context_with_path("");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some(""), remaining_path.peek_back());
-        assert_eq!(Some(""), remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-    }
+            if front >= back {
+                break;
+            }
 
-    {
-        let mut ctx = context_with_path("/");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some(""), remaining_path.peek_back());
-        assert_eq!(Some(""), remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-    }
-
-    {
-        let mut ctx = context_with_path("/test");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some("test"), remaining_path.peek_back());
-        assert_eq!(Some("test"), remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-    }
-
-    {
-        let mut ctx = context_with_path("/test/bla");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some("bla"), remaining_path.peek_back());
-        assert_eq!(Some("bla"), remaining_path.next_back().as_deref());
-        assert_eq!(Some("test"), remaining_path.peek_back());
-        assert_eq!(Some("test"), remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-    }
-
-    {
-        let mut ctx = context_with_path("/test/first/second/last");
-        let remaining_path = ctx.remaining_path_mut();
-        assert_eq!(Some("last"), remaining_path.peek_back());
-        assert_eq!(Some("last"), remaining_path.next_back().as_deref());
-        assert_eq!(Some("second"), remaining_path.peek_back());
-        assert_eq!(Some("second"), remaining_path.next_back().as_deref());
-        assert_eq!(Some("first"), remaining_path.peek_back());
-        assert_eq!(Some("first"), remaining_path.next_back().as_deref());
-        assert_eq!(Some("test"), remaining_path.peek_back());
-        assert_eq!(Some("test"), remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
-        assert_eq!(None, remaining_path.peek_back());
-        assert_eq!(None, remaining_path.next_back().as_deref());
+            back -= 1;
+            assert_eq!(
+                Some(expected[back]),
+                path.next_back().as_deref(),
+                "{input} alternating"
+            );
+        }
+        assert_eq!(
+            None,
+            path.next().as_deref(),
+            "{input} alternating exhausted"
+        );
     }
 }

@@ -1,46 +1,60 @@
-use std::{iter::FusedIterator, mem::take};
+use std::iter::FusedIterator;
 
 /// Stores the part of the path that hasn't been used
 #[derive(Debug)]
-pub struct RemainingPath(pub(crate) Option<String>);
+pub struct RemainingPath {
+    path: String,
+    start: usize,
+    end: usize,
+}
 
 impl RemainingPath {
-    /// Returns the next element without changing the remaining path
-    pub fn peek(&self) -> Option<&str> {
-        let string_value = self.0.as_ref()?;
-        let Some((next_element, _)) = string_value.split_once('/') else {
-            return Some(string_value);
-        };
-
-        Some(next_element)
+    pub fn new(path: String) -> Self {
+        Self {
+            start: 0,
+            end: path.len(),
+            path,
+        }
     }
 
-    /// Returns the next last element without changing the remaining path
-    pub fn peek_back(&self) -> Option<&str> {
-        let string_value = self.0.as_ref()?;
-        let Some((_, next_element)) = string_value.rsplit_once('/') else {
-            return Some(string_value);
-        };
+    pub fn full_path(&self) -> &str {
+        &self.path
+    }
 
-        Some(next_element)
+    pub fn as_str(&self) -> &str {
+        &self.path[self.start..self.end]
+    }
+
+    /// Returns the next element without changing the remaining path
+    pub fn peek(&self) -> Option<&str> {
+        self.as_str().split('/').find(|element| !element.is_empty())
+    }
+
+    /// Returns the last element without changing the remaining path
+    pub fn peek_back(&self) -> Option<&str> {
+        self.as_str()
+            .rsplit('/')
+            .find(|element| !element.is_empty())
     }
 }
 
 impl Iterator for RemainingPath {
     type Item = String;
     fn next(&mut self) -> Option<Self::Item> {
-        let Some((next_element, remaining_path)) = self.0.as_ref()?.split_once('/') else {
-            return take(&mut self.0);
-        };
+        let trimmed = self.as_str().trim_start_matches('/');
+        let next_element_len = trimmed.find('/').unwrap_or(trimmed.len());
+        let next_element = &trimmed[..next_element_len];
 
-        let remaining_path = remaining_path.to_string();
-        let next_element = next_element.to_string();
+        if next_element.is_empty() {
+            return None;
+        }
 
-        self.0 = if next_element.is_empty() {
-            None
-        } else {
-            Some(remaining_path)
-        };
+        let trimmed_start = self.end - trimmed.len();
+        let new_start = trimmed_start + next_element_len;
+
+        let next_element = next_element.to_owned();
+
+        self.start = new_start;
 
         Some(next_element)
     }
@@ -50,19 +64,20 @@ impl FusedIterator for RemainingPath {}
 
 impl DoubleEndedIterator for RemainingPath {
     fn next_back(&mut self) -> Option<Self::Item> {
-        let Some((remaining_path, next_element)) = self.0.as_ref()?.rsplit_once('/') else {
-            return take(&mut self.0);
-        };
+        let trimmed = self.as_str().trim_end_matches('/');
+        let last_element_start = trimmed.rfind('/').map_or(0, |index| index + 1);
+        let last_element = &trimmed[last_element_start..];
 
-        let remaining_path = remaining_path.to_string();
-        let next_element = next_element.to_string();
+        if last_element.is_empty() {
+            return None;
+        }
 
-        self.0 = if next_element.is_empty() {
-            None
-        } else {
-            Some(remaining_path)
-        };
+        let new_end = self.start + last_element_start;
 
-        Some(next_element)
+        let last_element = last_element.to_owned();
+
+        self.end = new_end;
+
+        Some(last_element)
     }
 }
