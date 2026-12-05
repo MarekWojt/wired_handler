@@ -10,11 +10,9 @@ use std::{
 };
 
 use rustc_hash::FxHashMap;
-use tokio::sync::{
-    OwnedRwLockMappedWriteGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock,
-};
+use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 
-type SyncedAny = Arc<RwLock<dyn Any + Send + Sync>>;
+type SyncedAny = Arc<dyn Any + Send + Sync>;
 
 /// `State` to be shared between async tasks. Utilizes `tokio`'s `RwLock` for concurrency
 #[derive(Debug, Clone, Default, State)]
@@ -27,26 +25,24 @@ impl AsyncDoubleRwLockState {
         Self::default()
     }
 
-    async fn internal_get_mut<T: 'static + Send + Sync>(
-        &self,
-    ) -> Option<OwnedRwLockMappedWriteGuard<dyn Any + Send + Sync, T>> {
+    async fn internal_get_arc<T: 'static + Send + Sync>(&self) -> Option<Arc<RwLock<T>>> {
         let data = { self.0.read().await.get(&TypeId::of::<T>())?.clone() };
 
-        let guard = data.write_owned().await;
+        data.downcast().ok()
+    }
 
-        #[expect(clippy::redundant_closure_for_method_calls)]
-        OwnedRwLockWriteGuard::try_map(guard, |data| data.downcast_mut::<T>()).ok()
+    async fn internal_get_mut<T: 'static + Send + Sync>(&self) -> Option<OwnedRwLockWriteGuard<T>> {
+        let data = self.internal_get_arc().await?;
+
+        Some(data.write_owned().await)
     }
 }
 
 impl StateAsyncGet for AsyncDoubleRwLockState {
     async fn get<T: 'static + Send + Sync>(&self) -> Option<impl Deref<Target = T>> {
-        let data = { self.0.read().await.get(&TypeId::of::<T>())?.clone() };
+        let data = self.internal_get_arc().await?;
 
-        let guard = data.read_owned().await;
-
-        #[expect(clippy::redundant_closure_for_method_calls)]
-        OwnedRwLockReadGuard::try_map(guard, |data| data.downcast_ref::<T>()).ok()
+        Some(data.read_owned().await)
     }
 
     async fn exists<T: 'static + Send + Sync>(&self) -> bool {
@@ -85,18 +81,18 @@ impl StateAsyncInsert for AsyncDoubleRwLockState {
 
 impl StateAsyncRemoveGetCloned for AsyncDoubleRwLockState {
     async fn remove_get_cloned<T: 'static + Send + Sync + Clone>(&self) -> Option<T> {
-        let data_arc = self.0.write().await.remove(&TypeId::of::<T>())?;
+        let data_arc = self
+            .0
+            .write()
+            .await
+            .remove(&TypeId::of::<T>())?
+            .downcast::<RwLock<T>>()
+            .ok()?;
 
-        /*
         Some(match Arc::try_unwrap(data_arc) {
             Ok(rwlock_data) => rwlock_data.into_inner(),
             Err(arc_data) => T::clone(&*arc_data.read().await),
         })
-         */
-
-        let cloned_data = T::clone(data_arc.read_owned().await.downcast_ref()?);
-
-        Some(cloned_data)
     }
 }
 
@@ -109,7 +105,7 @@ impl StateAsyncGetMutOrInsert for AsyncDoubleRwLockState {
             return current_data;
         }
 
-        let inserted_data = Arc::new(RwLock::new(get_data())) as Arc<RwLock<dyn Any + Send + Sync>>;
+        let inserted_data = Arc::new(RwLock::new(get_data()));
         {
             self.0
                 .write()
@@ -117,8 +113,6 @@ impl StateAsyncGetMutOrInsert for AsyncDoubleRwLockState {
                 .insert(TypeId::of::<T>(), inserted_data.clone());
         }
 
-        OwnedRwLockWriteGuard::map(inserted_data.write_owned().await, |data| {
-            data.downcast_mut().unwrap() // wrong types cannot be inserted
-        })
+        inserted_data.write_owned().await
     }
 }
