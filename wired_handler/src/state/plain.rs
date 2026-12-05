@@ -5,6 +5,7 @@ use rustc_hash::FxHashMap;
 use crate::{
     State, StateSyncGet, StateSyncGetCloned, StateSyncMutableGetMut,
     StateSyncMutableGetMutOrInsert, StateSyncMutableInsert, StateSyncMutableRemoveGet,
+    StateSyncMutableRemoveGetCloned,
 };
 
 /// `State` for local usage. Doesn't do anything fancy
@@ -67,6 +68,12 @@ impl StateSyncMutableRemoveGet for PlainState {
         self.0
             .remove(&TypeId::of::<T>())
             .and_then(|val| val.downcast::<T>().ok().map(|d| *d))
+    }
+}
+
+impl StateSyncMutableRemoveGetCloned for PlainState {
+    fn remove_get_cloned<T: 'static + Send + Sync + Clone>(&mut self) -> Option<T> {
+        self.remove_get()
     }
 }
 
