@@ -86,6 +86,7 @@ pub fn derive_state_sync_mutable_insert(token_stream: TokenStream) -> TokenStrea
     .into()
 }
 
+/// Must not be derived if `StateSyncMutableRemoveGet` is already implemented, as that already implements `StateSyncMutableRemoveGetCloned`
 #[proc_macro_derive(StateSyncMutableRemoveGetCloned)]
 pub fn derive_state_sync_mutable_remove_get_cloned(token_stream: TokenStream) -> TokenStream {
     let derive_input = parse_macro_input!(token_stream as DeriveInput);
@@ -100,6 +101,7 @@ pub fn derive_state_sync_mutable_remove_get_cloned(token_stream: TokenStream) ->
     .into()
 }
 
+/// This derive automatically implements `StateSyncMutableRemoveGetCloned`, so only derive this one
 #[proc_macro_derive(StateSyncMutableRemoveGet)]
 pub fn derive_state_sync_mutable_remove_get(token_stream: TokenStream) -> TokenStream {
     let derive_input = parse_macro_input!(token_stream as DeriveInput);
@@ -212,6 +214,7 @@ pub fn derive_state_async_insert(token_stream: TokenStream) -> TokenStream {
     .into()
 }
 
+/// Must not be derived if `StateAsyncRemoveGet` is already implemented, as that already implements `StateAsyncRemoveGetCloned`
 #[proc_macro_derive(StateAsyncRemoveGetCloned)]
 pub fn derive_state_async_remove_get_cloned(token_stream: TokenStream) -> TokenStream {
     let derive_input = parse_macro_input!(token_stream as DeriveInput);
@@ -226,6 +229,7 @@ pub fn derive_state_async_remove_get_cloned(token_stream: TokenStream) -> TokenS
     .into()
 }
 
+/// This derive automatically implements `StateAsyncRemoveGetCloned`, so only derive this one
 #[proc_macro_derive(StateAsyncRemoveGet)]
 pub fn derive_state_async_remove_get(token_stream: TokenStream) -> TokenStream {
     let derive_input = parse_macro_input!(token_stream as DeriveInput);

@@ -47,6 +47,8 @@ mod sync_mutable {
     }
 
     /// Remove data and return a clone (sync mutable version)
+    ///
+    /// This is automatically implemented when `StateSyncMutableRemoveGet` is implemented
     pub trait StateSyncMutableRemoveGetCloned: State {
         /// Removes and returns data of type `T`, cloned if necessary
         fn remove_get_cloned<T: 'static + Send + Sync + Clone>(&mut self) -> Option<T>;
@@ -56,6 +58,12 @@ mod sync_mutable {
     pub trait StateSyncMutableRemoveGet: State {
         /// Removes and returns data of type `T`
         fn remove_get<T: 'static + Send + Sync>(&mut self) -> Option<T>;
+    }
+
+    impl<S: StateSyncMutableRemoveGet> StateSyncMutableRemoveGetCloned for S {
+        fn remove_get_cloned<T: 'static + Send + Sync + Clone>(&mut self) -> Option<T> {
+            self.remove_get()
+        }
     }
 
     /// Get data mutably or insert (sync mutable version)
@@ -125,6 +133,8 @@ mod async_immutable {
     }
 
     /// Remove data and return a clone (async immutable version)
+    ///
+    /// This is automatically implemented when `StateAsyncRemoveGet` is implemented
     pub trait StateAsyncRemoveGetCloned: State {
         /// Removes and returns data of type `T`, cloned if necessary
         fn remove_get_cloned<T: 'static + Send + Sync + Clone>(
@@ -138,6 +148,14 @@ mod async_immutable {
         fn remove_get<T: 'static + Send + Sync>(
             &self,
         ) -> impl std::future::Future<Output = Option<T>> + Send;
+    }
+
+    impl<S: StateAsyncRemoveGet> StateAsyncRemoveGetCloned for S {
+        fn remove_get_cloned<T: 'static + Send + Sync + Clone>(
+            &self,
+        ) -> impl std::future::Future<Output = Option<T>> + Send {
+            self.remove_get()
+        }
     }
 
     /// Get data mutably or insert (async immutable version)
