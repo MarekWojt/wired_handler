@@ -105,13 +105,26 @@ impl StateAsyncGetMutOrInsert for AsyncDoubleRwLockState {
             return current_data;
         }
 
-        let inserted_data = Arc::new(RwLock::new(get_data()));
-        {
-            self.0
-                .write()
-                .await
-                .insert(TypeId::of::<T>(), inserted_data.clone());
+        let mut map_rw = self.0.write().await;
+
+        // needed to prevent a race condition that would occur if someone
+        // inserted data between the read and write lock
+        if let Some(data) = map_rw.get(&TypeId::of::<T>()) {
+            let data = data.clone();
+
+            // drop the write lock of the map so it's free before waiting for T's write lock
+            // (which could lead to a deadlock when something else tries to lock the map)
+            drop(map_rw);
+
+            return data
+                .downcast::<RwLock<T>>()
+                .expect("downcast always works")
+                .write_owned()
+                .await;
         }
+
+        let inserted_data = Arc::new(RwLock::new(get_data()));
+        map_rw.insert(TypeId::of::<T>(), inserted_data.clone());
 
         inserted_data.write_owned().await
     }
