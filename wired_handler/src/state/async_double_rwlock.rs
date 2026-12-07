@@ -68,10 +68,30 @@ impl StateAsyncInsert for AsyncDoubleRwLockState {
             *current_data = data;
             return;
         }
-        self.0
-            .write()
-            .await
-            .insert(TypeId::of::<T>(), Arc::new(RwLock::new(data)));
+
+        let mut map_rw = self.0.write().await;
+
+        // needed to prevent a race condition that would occur if someone
+        // inserted data between the read and write lock
+        if let Some(existing_data) = map_rw.get(&TypeId::of::<T>()) {
+            let existing_data = existing_data.clone();
+
+            // drop the write lock of the map so it's free before waiting for T's write lock
+            // (which could lead to a deadlock when something else tries to lock the map)
+            drop(map_rw);
+
+            let mut existing_data_lock = existing_data
+                .downcast::<RwLock<T>>()
+                .expect("downcast always works")
+                .write_owned()
+                .await;
+
+            *existing_data_lock = data;
+
+            return;
+        }
+
+        map_rw.insert(TypeId::of::<T>(), Arc::new(RwLock::new(data)));
     }
 
     async fn remove<T: 'static + Send + Sync>(&self) {
@@ -109,14 +129,14 @@ impl StateAsyncGetMutOrInsert for AsyncDoubleRwLockState {
 
         // needed to prevent a race condition that would occur if someone
         // inserted data between the read and write lock
-        if let Some(data) = map_rw.get(&TypeId::of::<T>()) {
-            let data = data.clone();
+        if let Some(existing_data) = map_rw.get(&TypeId::of::<T>()) {
+            let existing_data = existing_data.clone();
 
             // drop the write lock of the map so it's free before waiting for T's write lock
             // (which could lead to a deadlock when something else tries to lock the map)
             drop(map_rw);
 
-            return data
+            return existing_data
                 .downcast::<RwLock<T>>()
                 .expect("downcast always works")
                 .write_owned()
